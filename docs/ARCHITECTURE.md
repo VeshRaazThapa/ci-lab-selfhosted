@@ -99,7 +99,7 @@ sequenceDiagram
 | Frontend | React 19, Vite 8, TypeScript 7 | Chosen in raw intent |
 | Reminders | Node 24 script (`notifier`) that prints | Chosen in raw intent |
 | Database | None in phase 1: loans in backend memory. PostgreSQL 19 later, no phase | User's choice; PostgreSQL from raw intent |
-| Code hosting | GitHub, public repository | Chosen in raw intent |
+| Code hosting | GitHub, private repository | User's choice |
 | App hosting | None chosen | Raw intent |
 
 Branches: work goes into `develop`; a release goes from `develop` to `main`.
@@ -119,11 +119,13 @@ Branches: work goes into `develop`; a release goes from `develop` to `main`.
 **CI**
 
 - Provider: GitHub Actions.
+- Runner: every job runs on our own self-hosted runner in AWS, not on GitHub's runners, to save paid
+  minutes. It is one Linux x64 EC2 machine that stays on, registered to this repository with the
+  labels `self-hosted`, `linux`, `x64` and `aws`. Docker is installed.
 - Lint, type and unit checks: when a PR is ready for review and on each later change, not on drafts.
 - Unit tests on a PR: only tests related to the changed files. A change in `contracts` or `fixtures`
   runs the tests of both apps. The full set runs before a deploy.
-- Failing checks do not block a merge into `develop`: they are shown, and people decide. A PR with
-  failing checks can still be merged.
+- A PR into `develop` can't be merged while its checks fail.
 - PR into `main`: all checks and every unit test, for all parts, without E2E. Someone checks the last
   E2E result by hand.
 - E2E tests: after a merge into `develop`, only for the parts that changed.
