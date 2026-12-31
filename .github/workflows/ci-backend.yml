@@ -1,0 +1,55 @@
+# The backend's checks. Called by ci.yml, cd-develop.yml and cd-main.yml.
+name: Backend checks
+
+on:
+  workflow_call:
+    inputs:
+      suite:
+        description: "related (tests that use the changed code) or full"
+        type: string
+        default: full
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: [self-hosted, linux, x64, aws]
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # uv, Python and downloaded packages stay on the runner's disk, so no cache upload.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.1"
+          enable-cache: false
+      - run: uv sync --locked
+      - run: uv run --no-sync ruff check .
+      - run: uv run --no-sync mypy
+
+      # testmon's record of which code each test ran. In GitHub's cache, not on the runner's disk,
+      # so a PR starts from develop's record and never from another PR's.
+      - if: inputs.suite == 'related'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: backend/.testmondata
+          key: testmon-${{ github.sha }}
+          restore-keys: testmon-
+      - name: Related tests
+        if: inputs.suite == 'related'
+        # Exit code 5: no test uses the changed code.
+        run: uv run --no-sync pytest --testmon || [ $? -eq 5 ]
+
+      - name: All tests
+        if: inputs.suite != 'related'
+        run: uv run --no-sync pytest --testmon-noselect
+      - if: inputs.suite != 'related' && github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: backend/.testmondata
+          key: testmon-${{ github.sha }}

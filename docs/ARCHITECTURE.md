@@ -132,6 +132,14 @@ Branches: work goes into `develop`; a release goes from `develop` to `main`.
 - Nightly E2E: none. No scheduled or automatic run covers all E2E tests.
 - PRs into an epic branch: no checks. They run once, when the epic branch goes to `develop`.
 - Deploys: later. Until then someone installs each new version on the desk computer by hand.
+- Workflows: `ci.yml` runs on PRs into `develop`, finds the changed areas and calls their
+  `ci-<area>.yml`. Its last job, `ci-ok`, is the one check for `develop` to require. `cd-main.yml`
+  runs on PRs into `main`.
+- After a merge into `develop`, `cd-develop.yml` runs all checks and every unit test, unless only
+  docs changed.
+- Related backend tests are chosen by `pytest-testmon`, related frontend tests by Vitest.
+- Not there yet: E2E has no workflow until the first E2E test exists, and `notifier` is only linted
+  until it has tests.
 
 ## 6. Data model
 

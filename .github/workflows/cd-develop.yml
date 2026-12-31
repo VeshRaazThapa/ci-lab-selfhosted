@@ -1,0 +1,28 @@
+# Merge to develop: every check and every unit test. The deploy job goes after these.
+name: CD develop
+
+on:
+  push:
+    branches: [develop]
+    paths: ["**", "!docs/**", "!*.md"]
+
+permissions:
+  contents: read
+
+# A newer merge contains the older one, so testing only the newest frees the single runner.
+# Once a deploy job is here, set cancel-in-progress to false.
+concurrency:
+  group: cd-develop
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    uses: ./.github/workflows/ci-backend.yml
+    with:
+      suite: full
+  frontend:
+    uses: ./.github/workflows/ci-frontend.yml
+    with:
+      suite: full
+  notifier:
+    uses: ./.github/workflows/ci-notifier.yml

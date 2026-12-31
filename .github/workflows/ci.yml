@@ -1,0 +1,115 @@
+# PR into develop: checks the areas the change can affect. Require only the `ci-ok` check.
+name: CI
+
+on:
+  pull_request:
+    branches: [develop]
+    # `edited` covers a PR moved to another base branch.
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: [self-hosted, linux, x64, aws]
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+      backend_full: ${{ steps.filter.outputs.backend_full }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+      frontend_full: ${{ steps.filter.outputs.frontend_full }}
+      notifier: ${{ steps.filter.outputs.notifier }}
+    steps:
+      - id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          predicate-quantifier: some-with-excludes
+          # An area runs for every path except the folders it never reads.
+          # `*_full` lists the files the related-tests selector can't trace.
+          filters: |
+            backend:
+              - '**'
+              - '!frontend/**'
+              - '!notifier/**'
+              - '!infra/**'
+              - '!docs/**'
+              - '!*.md'
+            backend_full:
+              - '.github/**'
+              - 'contracts/**'
+              - 'fixtures/**'
+              - 'backend/pyproject.toml'
+              - 'backend/uv.lock'
+              - 'backend/.python-version'
+              - 'backend/**/__init__.py'
+              - 'backend/tool_library/rules.py'
+              - deleted: 'backend/**'
+            frontend:
+              - '**'
+              - '!backend/**'
+              - '!notifier/**'
+              - '!infra/**'
+              - '!docs/**'
+              - '!*.md'
+            frontend_full:
+              - '.github/**'
+              - 'contracts/**'
+              - 'fixtures/**'
+              - 'frontend/package.json'
+              - 'frontend/package-lock.json'
+              - 'frontend/tsconfig.json'
+              - 'frontend/vite.config.ts'
+              - deleted: 'frontend/**'
+            notifier:
+              - '**'
+              - '!backend/**'
+              - '!frontend/**'
+              - '!contracts/**'
+              - '!fixtures/**'
+              - '!infra/**'
+              - '!docs/**'
+              - '!*.md'
+
+  backend:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    uses: ./.github/workflows/ci-backend.yml
+    with:
+      suite: ${{ needs.changes.outputs.backend_full == 'true' && 'full' || 'related' }}
+
+  frontend:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    uses: ./.github/workflows/ci-frontend.yml
+    with:
+      suite: ${{ needs.changes.outputs.frontend_full == 'true' && 'full' || 'related' }}
+
+  notifier:
+    needs: changes
+    if: needs.changes.outputs.notifier == 'true'
+    uses: ./.github/workflows/ci-notifier.yml
+
+  # Skipped areas are fine. A failed or cancelled one is not, nor is a draft, where nothing ran.
+  ci-ok:
+    needs: [changes, backend, frontend, notifier]
+    if: always()
+    runs-on: [self-hosted, linux, x64, aws]
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Fail unless every area that had to run passed
+        if: >-
+          needs.changes.result != 'success' ||
+          contains(needs.*.result, 'failure') ||
+          contains(needs.*.result, 'cancelled')
+        run: |
+          echo "::error::A check failed or was cancelled, or this is a draft PR and nothing was checked."
+          exit 1

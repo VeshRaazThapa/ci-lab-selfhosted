@@ -1,0 +1,30 @@
+# Release PR into main: every check and every unit test, for all areas. No deploy yet, so
+# nothing runs after the merge.
+name: CD main
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cd-main-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    if: ${{ !github.event.pull_request.draft }}
+    uses: ./.github/workflows/ci-backend.yml
+    with:
+      suite: full
+  frontend:
+    if: ${{ !github.event.pull_request.draft }}
+    uses: ./.github/workflows/ci-frontend.yml
+    with:
+      suite: full
+  notifier:
+    if: ${{ !github.event.pull_request.draft }}
+    uses: ./.github/workflows/ci-notifier.yml
